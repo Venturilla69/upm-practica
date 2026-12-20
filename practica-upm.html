@@ -15,10 +15,11 @@
   button.success { background: #107c10; }
   .controls { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .project { background: white; border-left: 4px solid #0078d4; padding: 12px; margin: 12px 16px; border-radius: 4px; }
-  .task { display: flex; gap: 8px; margin: 5px 0; }
+  .task { display: flex; gap: 8px; margin: 6px 0; padding: 4px 0; border-bottom: 1px solid #eee; }
   .task.done { opacity: 0.5; text-decoration: line-through; }
   .progress { font-weight: 600; margin: 6px 0; }
   .status { font-size: 0.85em; color: #605e5c; margin: 8px 16px; }
+  .check { font-weight: bold; min-width: 20px; }
 </style>
 </head>
 <body>
@@ -42,24 +43,68 @@
 <div class="status" id="status">Pulsa “Generar examen”.</div>
 
 <script>
-let remaining = 25*60, timerId = null, running = false, completed = 0;
+let remaining = 25*60, timerId = null, running = false;
 
 const excelProjects = [
-  { name: "Ventas mensuales", overview: "Hoja de ventas.", data: [["Producto","Cantidad","Precio","Total"],["Servicio A",10,25.5,""],["Servicio B",5,40,""],["Servicio C",8,15,""],["Total","","",""]], tasks: ["Columna D: total =B2*C2 y rellenar.","Formato moneda en precios.","SUMA en totales.","Formato condicional >500 verde.","Gráfico de columnas."] },
-  { name: "Control de inventario", overview: "Inventario.", data: [["Producto","Cantidad","Precio","Valor"],["Tornillos",150,0.15,""],["Tuercas",200,0.08,""],["Arandelas",80,0.05,""]], tasks: ["Columna D: valor =B2*C2.","Validación 0-1000 en Cantidad.","Ordenar por Producto.","Estilo de tabla.","Filtro automático."] }
+  {
+    name: "Ventas mensuales",
+    overview: "Tabla de productos con cantidad y precio.",
+    data: [["Producto","Cantidad","Precio","Total"],["Servicio A",10,25.5,""],["Servicio B",5,40,""],["Servicio C",8,15,""],["Total","","",""]],
+    tasks: [
+      "En la celda D2 escribe la fórmula =B2*C2 y rellénala hacia abajo hasta D4.",
+      "Aplica formato de moneda (€) a las celdas C2:C4 y D2:D5.",
+      "En la celda D5 escribe la fórmula =SUMA(D2:D4).",
+      "Aplica formato condicional a D2:D4: verde si el valor es mayor de 200.",
+      "Crea un gráfico de columnas con los datos de A1:D4."
+    ]
+  },
+  {
+    name: "Control de inventario",
+    overview: "Lista de productos con cantidades y precios unitarios.",
+    data: [["Producto","Cantidad","Precio unitario","Valor"],["Tornillos",150,0.15,""],["Tuercas",200,0.08,""],["Arandelas",80,0.05,""],["Clavos",300,0.03,""]],
+    tasks: [
+      "En la celda D2 escribe la fórmula =B2*C2 y rellénala hacia abajo hasta D5.",
+      "Aplica validación de datos a la columna B (Cantidad): números enteros entre 0 y 1000.",
+      "Ordena la tabla por la columna Producto de A a Z.",
+      "Aplica el estilo de tabla “Tabla media 2” al rango A1:D5.",
+      "Activa el filtro automático en la fila de encabezados."
+    ]
+  },
+  {
+    name: "Evaluación de personal",
+    overview: "Notas de empleados.",
+    data: [["Empleado","Nota1","Nota2","Nota3","Media"],["Ana",75,80,70,""],["Luis",45,50,55,""],["Marta",90,85,95,""],["Pedro",60,65,70,""]],
+    tasks: [
+      "En la celda E2 escribe la fórmula =PROMEDIO(B2:D2) y rellénala hacia abajo.",
+      "En la celda F2 escribe una fórmula SI: si E2 es mayor o igual que 50 muestra “Aprobado”, si no “Suspenso”. Rellénala hacia abajo.",
+      "Aplica barras de datos a la columna E (Media).",
+      "Congela la primera fila.",
+      "Crea un gráfico de columnas con los nombres y las medias."
+    ]
+  }
 ];
 
 const wordProjects = [
-  { name: "Folleto de servicios", overview: "Folleto básico.", tasks: ["Aplica estilo Título.","Justifica el primer párrafo.","Convierte lista en viñetas.","Encabezado a la derecha.","Número de página en pie."] }
+  {
+    name: "Folleto de servicios",
+    overview: "Documento con título y varios párrafos.",
+    tasks: [
+      "Aplica el estilo Título al primer párrafo.",
+      "Justifica el segundo párrafo e interlineado 1,15.",
+      "Convierte la lista de servicios en viñetas.",
+      "Inserta un encabezado con el texto “Empresa UPM” alineado a la derecha.",
+      "Añade número de página centrado en el pie de página."
+    ]
+  }
 ];
 
 function getTarget() {
   const m = +document.getElementById("timeSelect").value;
   const d = document.getElementById("diffSelect").value;
-  let b = Math.round(m * 0.9);
-  if (d === "facil") b = Math.round(b * 0.7);
-  if (d === "dificil") b = Math.round(b * 1.3);
-  return Math.max(6, Math.min(35, b));
+  let b = Math.round(m * 0.85);
+  if (d === "facil") b = Math.round(b * 0.65);
+  if (d === "dificil") b = Math.round(b * 1.25);
+  return Math.max(5, Math.min(30, b));
 }
 
 function updateTimer() {
@@ -90,14 +135,13 @@ function buildProjects(src) {
   const sel = [], pool = shuffle(src);
   let total = 0;
   for (const p of pool) {
-    if (total + p.tasks.length <= TARGET) { sel.push({...p, tasks:[...p.tasks]}); total += p.tasks.length; }
+    if (total + p.tasks.length <= TARGET + 3) {
+      sel.push({...p, tasks:[...p.tasks]});
+      total += p.tasks.length;
+    }
     if (total >= TARGET) break;
   }
-  if (total < TARGET && sel.length) {
-    const last = sel[sel.length-1];
-    for (let i = 0; i < TARGET - total; i++) last.tasks.push(last.tasks[i % last.tasks.length] + " (var)");
-  }
-  return sel;
+  return sel.slice(0, Math.max(1, Math.ceil(TARGET / 5)));
 }
 
 function insertExcel(project) {
@@ -112,12 +156,9 @@ function insertExcel(project) {
     const range = sheet.getRange("A1").getResizedRange(data.length-1, data[0].length-1);
     range.values = data;
     range.format.autofitColumns();
-    if (project.tasks.some(t => /tabla|filtro|ordenar/i.test(t))) {
-      sheet.tables.add(range, true).style = "TableStyleMedium2";
-    }
     await ctx.sync();
-    document.getElementById("status").textContent = "Datos insertados.";
-  }).catch(e => alert("Error Excel: " + e.message));
+    document.getElementById("status").textContent = "Datos insertados en Excel.";
+  }).catch(e => alert("Error al insertar: " + e.message));
 }
 
 function insertWord(project) {
@@ -127,11 +168,12 @@ function insertWord(project) {
     body.clear();
     body.insertParagraph(project.name, "End").styleBuiltIn = "Title";
     body.insertParagraph(project.overview || "", "End");
-    body.insertParagraph("Primer párrafo de ejemplo.", "End");
-    body.insertParagraph("Segundo párrafo de ejemplo.", "End");
+    body.insertParagraph("Este es el primer párrafo del documento. Aplícale formato según las instrucciones.", "End");
+    body.insertParagraph("Segundo párrafo con más texto de ejemplo para practicar estilos y justificación.", "End");
+    body.insertParagraph("Lista de servicios: Consultoría, Formación, Soporte técnico.", "End");
     await ctx.sync();
-    document.getElementById("status").textContent = "Contenido insertado.";
-  }).catch(e => alert("Error Word: " + e.message));
+    document.getElementById("status").textContent = "Contenido insertado en Word.";
+  }).catch(e => alert("Error al insertar: " + e.message));
 }
 
 function generateExam() {
@@ -139,52 +181,71 @@ function generateExam() {
   const type = document.getElementById("typeSelect").value;
   const cont = document.getElementById("projectsContainer");
   cont.innerHTML = "";
-  completed = 0;
   const projects = buildProjects(type === "word" ? wordProjects : excelProjects);
+  let taskCount = 0;
   projects.forEach((p, i) => {
     const div = document.createElement("div");
     div.className = "project";
     div.innerHTML = `<h2>Proyecto ${i+1}: ${p.name} <button class="download-btn">Cargar documento</button></h2>
       <p><em>${p.overview}</em></p>
-      <div class="tasks">${p.tasks.map(t => `<div class="task" data-task="${t}"><span class="check">☐</span> ${t}</div>`).join("")}</div>`;
+      <div class="tasks">${p.tasks.map(t => `<div class="task" data-task="${t.replace(/"/g,""")}"><span class="check">☐</span> <span>${t}</span></div>`).join("")}</div>`;
     div.querySelector("button").onclick = () => type === "word" ? insertWord(p) : insertExcel(p);
     cont.appendChild(div);
+    taskCount += p.tasks.length;
   });
-  document.getElementById("progress").textContent = `Progreso: 0 / ${getTarget()} tareas`;
-  document.getElementById("status").textContent = "Examen generado.";
+  document.getElementById("progress").textContent = `Progreso: 0 / ${taskCount} tareas`;
+  document.getElementById("status").textContent = "Examen generado. Carga el documento de cada proyecto.";
 }
 
 async function checkTasks() {
-  if (typeof Excel === "undefined") { alert("Solo en Excel."); return; }
+  if (typeof Excel === "undefined") { alert("La comprobación automática solo funciona en Excel."); return; }
   try {
     await Excel.run(async ctx => {
       const sheet = ctx.workbook.worksheets.getActiveWorksheet();
       const used = sheet.getUsedRange();
-      used.load("formulas,numberFormat");
+      used.load("formulas, numberFormat, values");
       await ctx.sync();
-      const forms = used.formulas.flat().map(String);
+      const formulas = used.formulas.flat().map(f => String(f || "").toUpperCase());
+      const formats = used.numberFormat.flat().map(f => String(f || ""));
+
       document.querySelectorAll(".task").forEach(el => {
-        const t = el.dataset.task || "";
+        const t = (el.dataset.task || "").toLowerCase();
         let ok = false;
-        if (/total|valor.*=/i.test(t)) ok = forms.some(f => f.includes("*"));
-        if (/SUMA|suma/i.test(t)) ok = forms.some(f => /SUM|SUMA/i.test(f));
-        if (/PROMEDIO|promedio/i.test(t)) ok = forms.some(f => /AVERAGE|PROMEDIO/i.test(f));
-        if (/moneda/i.test(t)) ok = used.numberFormat.flat().some(f => String(f).includes("€") || String(f).includes("0.00"));
-        if (ok) { el.classList.add("done"); el.querySelector(".check").textContent = "☑"; }
+        if (t.includes("=b2*c2") || t.includes("fórmula =b2*c2") || t.includes("valor =b2*c2")) {
+          ok = formulas.some(f => f.includes("*"));
+        }
+        if (t.includes("suma(") || t.includes("=suma")) {
+          ok = formulas.some(f => f.includes("SUM") || f.includes("SUMA"));
+        }
+        if (t.includes("promedio")) {
+          ok = formulas.some(f => f.includes("AVERAGE") || f.includes("PROMEDIO"));
+        }
+        if (t.includes("moneda") || t.includes("€")) {
+          ok = formats.some(f => f.includes("€") || f.includes("0,00") || f.includes("#,##0"));
+        }
+        if (ok) {
+          el.classList.add("done");
+          el.querySelector(".check").textContent = "☑";
+        }
       });
-      completed = document.querySelectorAll(".task.done").length;
-      document.getElementById("progress").textContent = `Progreso: ${completed} / ${getTarget()} tareas`;
-      document.getElementById("status").textContent = "Comprobado.";
+      const done = document.querySelectorAll(".task.done").length;
+      const total = document.querySelectorAll(".task").length;
+      document.getElementById("progress").textContent = `Progreso: ${done} / ${total} tareas`;
+      document.getElementById("status").textContent = "Comprobación realizada.";
     });
-  } catch(e) { alert("Error al comprobar: " + e.message); }
+  } catch(e) {
+    alert("Error al comprobar: " + (e.message || e));
+  }
 }
 
 function showResults() {
   const total = document.querySelectorAll(".task").length;
   const done = document.querySelectorAll(".task.done").length;
-  const pct = total ? Math.round(done/total*100) : 0;
+  if (!total) { alert("Genera un examen primero."); return; }
+  const pct = Math.round((done / total) * 100);
   const grade = pct >= 90 ? "Sobresaliente" : pct >= 70 ? "Notable" : pct >= 50 ? "Aprobado" : "Suspenso";
-  alert(`Tareas: ${done}/${total}\n${pct}%\nNota: ${grade}`);
+  alert(`Resultado\n\nTareas completadas: ${done} de ${total}\nPorcentaje: ${pct}%\nNota: ${grade}`);
+  document.getElementById("status").textContent = `Nota: ${grade} (${pct}%)`;
 }
 
 document.getElementById("generateBtn").onclick = generateExam;
