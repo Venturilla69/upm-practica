@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Práctica UPM C1 – Word / Excel 365</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body { font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 0; background: #f3f2f1; color: #323130; }
+  .fixed-top { position: sticky; top: 0; background: #f3f2f1; z-index: 100; padding: 8px 16px 4px 16px; border-bottom: 1px solid #ddd; }
+  .header { background: #0078d4; color: white; padding: 10px 16px; margin: -8px -16px 8px -16px; font-weight: 600; }
+  .timer { font-size: 1.5em; font-weight: bold; text-align: center; margin: 4px 0; color: #d13438; }
+  button { background: #0078d4; color: white; border: none; padding: 6px 12px; margin: 2px; border-radius: 4px; cursor: pointer; }
+  button.secondary { background: #5c5c5c; }
+  button.success { background: #107c10; }
+  .controls { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .project { background: white; border-left: 4px solid #0078d4; padding: 12px; margin: 12px 16px; border-radius: 4px; }
+  .task { display: flex; gap: 8px; margin: 5px 0; }
+  .task.done { opacity: 0.5; text-decoration: line-through; }
+  .progress { font-weight: 600; margin: 6px 0; }
+  .status { font-size: 0.85em; color: #605e5c; margin: 8px 16px; }
+</style>
+</head>
+<body>
+<div class="fixed-top">
+  <div class="header">Práctica UPM C1 – Word / Excel 365</div>
+  <div class="timer" id="timer">25:00</div>
+  <div class="controls">
+    <button id="startBtn">Iniciar</button>
+    <button id="pauseBtn" class="secondary">Pausa</button>
+    <button id="resetBtn" class="secondary">Reiniciar</button>
+    <button id="generateBtn">Generar examen</button>
+    <button id="checkBtn" class="success">Comprobar tareas</button>
+    <button id="resultsBtn" class="secondary">Ver resultado</button>
+    <label>Tipo: <select id="typeSelect"><option value="excel">Excel</option><option value="word">Word</option></select></label>
+    <label>Dificultad: <select id="diffSelect"><option value="facil">Fácil</option><option value="medio" selected>Medio</option><option value="dificil">Difícil</option></select></label>
+    <label>Tiempo: <select id="timeSelect"><option value="10">10</option><option value="15">15</option><option value="20">20</option><option value="25" selected>25</option><option value="30">30</option><option value="40">40</option></select> min</label>
+  </div>
+  <div class="progress" id="progress">Progreso: 0 / 25 tareas</div>
+</div>
+<div id="projectsContainer"></div>
+<div class="status" id="status">Pulsa “Generar examen”.</div>
+
+<script>
+let remaining = 25*60, timerId = null, running = false, completed = 0;
+
+const excelProjects = [
+  { name: "Ventas mensuales", overview: "Hoja de ventas.", data: [["Producto","Cantidad","Precio","Total"],["Servicio A",10,25.5,""],["Servicio B",5,40,""],["Servicio C",8,15,""],["Total","","",""]], tasks: ["Columna D: total =B2*C2 y rellenar.","Formato moneda en precios.","SUMA en totales.","Formato condicional >500 verde.","Gráfico de columnas."] },
+  { name: "Control de inventario", overview: "Inventario.", data: [["Producto","Cantidad","Precio","Valor"],["Tornillos",150,0.15,""],["Tuercas",200,0.08,""],["Arandelas",80,0.05,""]], tasks: ["Columna D: valor =B2*C2.","Validación 0-1000 en Cantidad.","Ordenar por Producto.","Estilo de tabla.","Filtro automático."] }
+];
+
+const wordProjects = [
+  { name: "Folleto de servicios", overview: "Folleto básico.", tasks: ["Aplica estilo Título.","Justifica el primer párrafo.","Convierte lista en viñetas.","Encabezado a la derecha.","Número de página en pie."] }
+];
+
+function getTarget() {
+  const m = +document.getElementById("timeSelect").value;
+  const d = document.getElementById("diffSelect").value;
+  let b = Math.round(m * 0.9);
+  if (d === "facil") b = Math.round(b * 0.7);
+  if (d === "dificil") b = Math.round(b * 1.3);
+  return Math.max(6, Math.min(35, b));
+}
+
+function updateTimer() {
+  const m = Math.floor(remaining/60), s = remaining%60;
+  document.getElementById("timer").textContent = String(m).padStart(2,"0") + ":" + String(s).padStart(2,"0");
+}
+
+function setTime() {
+  remaining = (+document.getElementById("timeSelect").value) * 60;
+  updateTimer();
+}
+
+function startTimer() {
+  if (running) return;
+  running = true;
+  timerId = setInterval(() => {
+    if (remaining > 0) { remaining--; updateTimer(); }
+    else { clearInterval(timerId); running = false; document.getElementById("status").textContent = "Tiempo agotado."; }
+  }, 1000);
+}
+
+function pauseTimer() { clearInterval(timerId); running = false; }
+
+function shuffle(a) { return a.slice().sort(() => Math.random() - 0.5); }
+
+function buildProjects(src) {
+  const TARGET = getTarget();
+  const sel = [], pool = shuffle(src);
+  let total = 0;
+  for (const p of pool) {
+    if (total + p.tasks.length <= TARGET) { sel.push({...p, tasks:[...p.tasks]}); total += p.tasks.length; }
+    if (total >= TARGET) break;
+  }
+  if (total < TARGET && sel.length) {
+    const last = sel[sel.length-1];
+    for (let i = 0; i < TARGET - total; i++) last.tasks.push(last.tasks[i % last.tasks.length] + " (var)");
+  }
+  return sel;
+}
+
+function insertExcel(project) {
+  if (typeof Excel === "undefined") { alert("Abre esto dentro de Excel."); return; }
+  Excel.run(async ctx => {
+    const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+    const used = sheet.getUsedRangeOrNullObject();
+    used.load("address");
+    await ctx.sync();
+    if (!used.isNullObject) used.clear();
+    const data = project.data;
+    const range = sheet.getRange("A1").getResizedRange(data.length-1, data[0].length-1);
+    range.values = data;
+    range.format.autofitColumns();
+    if (project.tasks.some(t => /tabla|filtro|ordenar/i.test(t))) {
+      sheet.tables.add(range, true).style = "TableStyleMedium2";
+    }
+    await ctx.sync();
+    document.getElementById("status").textContent = "Datos insertados.";
+  }).catch(e => alert("Error Excel: " + e.message));
+}
+
+function insertWord(project) {
+  if (typeof Word === "undefined") { alert("Abre esto dentro de Word."); return; }
+  Word.run(async ctx => {
+    const body = ctx.document.body;
+    body.clear();
+    body.insertParagraph(project.name, "End").styleBuiltIn = "Title";
+    body.insertParagraph(project.overview || "", "End");
+    body.insertParagraph("Primer párrafo de ejemplo.", "End");
+    body.insertParagraph("Segundo párrafo de ejemplo.", "End");
+    await ctx.sync();
+    document.getElementById("status").textContent = "Contenido insertado.";
+  }).catch(e => alert("Error Word: " + e.message));
+}
+
+function generateExam() {
+  setTime();
+  const type = document.getElementById("typeSelect").value;
+  const cont = document.getElementById("projectsContainer");
+  cont.innerHTML = "";
+  completed = 0;
+  const projects = buildProjects(type === "word" ? wordProjects : excelProjects);
+  projects.forEach((p, i) => {
+    const div = document.createElement("div");
+    div.className = "project";
+    div.innerHTML = `<h2>Proyecto ${i+1}: ${p.name} <button class="download-btn">Cargar documento</button></h2>
+      <p><em>${p.overview}</em></p>
+      <div class="tasks">${p.tasks.map(t => `<div class="task" data-task="${t}"><span class="check">☐</span> ${t}</div>`).join("")}</div>`;
+    div.querySelector("button").onclick = () => type === "word" ? insertWord(p) : insertExcel(p);
+    cont.appendChild(div);
+  });
+  document.getElementById("progress").textContent = `Progreso: 0 / ${getTarget()} tareas`;
+  document.getElementById("status").textContent = "Examen generado.";
+}
+
+async function checkTasks() {
+  if (typeof Excel === "undefined") { alert("Solo en Excel."); return; }
+  try {
+    await Excel.run(async ctx => {
+      const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+      const used = sheet.getUsedRange();
+      used.load("formulas,numberFormat");
+      await ctx.sync();
+      const forms = used.formulas.flat().map(String);
+      document.querySelectorAll(".task").forEach(el => {
+        const t = el.dataset.task || "";
+        let ok = false;
+        if (/total|valor.*=/i.test(t)) ok = forms.some(f => f.includes("*"));
+        if (/SUMA|suma/i.test(t)) ok = forms.some(f => /SUM|SUMA/i.test(f));
+        if (/PROMEDIO|promedio/i.test(t)) ok = forms.some(f => /AVERAGE|PROMEDIO/i.test(f));
+        if (/moneda/i.test(t)) ok = used.numberFormat.flat().some(f => String(f).includes("€") || String(f).includes("0.00"));
+        if (ok) { el.classList.add("done"); el.querySelector(".check").textContent = "☑"; }
+      });
+      completed = document.querySelectorAll(".task.done").length;
+      document.getElementById("progress").textContent = `Progreso: ${completed} / ${getTarget()} tareas`;
+      document.getElementById("status").textContent = "Comprobado.";
+    });
+  } catch(e) { alert("Error al comprobar: " + e.message); }
+}
+
+function showResults() {
+  const total = document.querySelectorAll(".task").length;
+  const done = document.querySelectorAll(".task.done").length;
+  const pct = total ? Math.round(done/total*100) : 0;
+  const grade = pct >= 90 ? "Sobresaliente" : pct >= 70 ? "Notable" : pct >= 50 ? "Aprobado" : "Suspenso";
+  alert(`Tareas: ${done}/${total}\n${pct}%\nNota: ${grade}`);
+}
+
+document.getElementById("generateBtn").onclick = generateExam;
+document.getElementById("checkBtn").onclick = checkTasks;
+document.getElementById("resultsBtn").onclick = showResults;
+document.getElementById("startBtn").onclick = startTimer;
+document.getElementById("pauseBtn").onclick = pauseTimer;
+document.getElementById("resetBtn").onclick = () => { setTime(); pauseTimer(); };
+document.getElementById("timeSelect").onchange = setTime;
+updateTimer();
+
+if (typeof Office !== "undefined") Office.onReady(() => console.log("Office listo"));
+</script>
+</body>
+</html>
